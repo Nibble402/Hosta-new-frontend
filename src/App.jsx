@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowDownWideNarrow, ArrowRight, ArrowUpRight, BadgeCheck, BedDouble, Check, ChevronDown, Heart, MapPin, Menu, Search, ShieldCheck, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react';
 import { campuses, hostels } from './data/hostels.js';
+import AuthSection from './AuthPage.jsx';
 
 const money = new Intl.NumberFormat('en-NG');
 
@@ -42,7 +43,6 @@ export default function App() {
   const [saved, setSaved] = useState([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notice, setNotice] = useState('');
-
   const filteredHostels = useMemo(() => {
     const query = searchText.trim().toLowerCase();
     return hostels
@@ -71,6 +71,8 @@ export default function App() {
             <a className="nav-active" href="#discover" onClick={() => setMobileMenuOpen(false)}>Find a hostel</a>
             <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How it works</a>
             <a href="#why-hosta" onClick={() => setMobileMenuOpen(false)}>For students</a>
+            <a href="#account" onClick={() => setMobileMenuOpen(false)}>Log in</a>
+            <a href="#account" onClick={() => setMobileMenuOpen(false)}>Sign up</a>
           </nav>
           <div className="nav-actions"><button className="saved-link" onClick={showSaved}><Heart size={17} />Saved{saved.length > 0 && <span className="saved-count">{saved.length}</span>}</button><button className="nav-cta" onClick={() => setNotice('Hostel listing tools are coming soon.')}>List your hostel<ArrowUpRight size={15} /></button></div>
           <button className="menu-toggle" aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>{mobileMenuOpen ? <X /> : <Menu />}</button>
@@ -92,6 +94,8 @@ export default function App() {
           </form>
           <div className="trust-note"><BadgeCheck size={14} />Real student needs. Thoughtfully selected places. <span>·</span> <strong>Demo listings for now</strong></div>
         </section>
+
+        <AuthSection />
 
         <section className="discovery" id="discover">
           <div className="section-heading"><div><div className="eyebrow muted-eyebrow">A GOOD PLACE TO START</div><h2>Rooms near your campus<span className="heading-period">.</span></h2><p>Explore student-friendly places, from the easiest-on-your-pocket to a little more space.</p></div><div className="sort-control"><ArrowDownWideNarrow size={16} /><label htmlFor="sort-order">Sort by</label><select id="sort-order" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select><ChevronDown size={14} /></div></div>
