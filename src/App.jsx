@@ -6,6 +6,8 @@ import LandlordVerification from './LandlordVerification.jsx';
 import AssistantPage from './AssistantPage.jsx';
 import { useAuth } from './context/AuthContext.jsx';
 import { fetchPublishedHostels } from './services/hostels.js';
+import OwnerDashboard from './components/OwnerDashboard.jsx';
+import StudentDashboard from './components/StudentDashboard.jsx';
 
 const money = new Intl.NumberFormat('en-NG');
 const AUTH_PAGES = ['login', 'signup', 'landlord', 'assistant'];
@@ -46,7 +48,7 @@ function ListingCard({ hostel, saved, onToggleSave }) {
 }
 
 export default function App() {
-  const { isAuthenticated, savedHostelIds, toggleSavedHostel: syncSavedHostel } = useAuth();
+  const { isAuthenticated, isHostelOwner, savedHostelIds, toggleSavedHostel: syncSavedHostel } = useAuth();
   const [searchText, setSearchText] = useState('');
   const [campus, setCampus] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -58,6 +60,12 @@ export default function App() {
   const [activePage, setActivePage] = useState(pageFromHash);
   const saved = isAuthenticated ? savedHostelIds : localSaved;
   const campusOptions = useMemo(() => [...new Set([...demoCampuses, ...hostels.map((hostel) => hostel.campus).filter(Boolean)])], [hostels]);
+
+  async function refreshListings() {
+    const liveListings = await fetchPublishedHostels();
+    const liveIds = new Set(liveListings.map((hostel) => hostel.id));
+    setHostels([...liveListings, ...demoHostels.filter((hostel) => !liveIds.has(hostel.id))]);
+  }
 
   useEffect(() => {
     const syncPageFromHash = () => setActivePage(pageFromHash());
@@ -146,6 +154,10 @@ export default function App() {
           <button className="menu-toggle" aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>{mobileMenuOpen ? <X /> : <Menu />}</button>
         </div>
       </header>
+
+      {isAuthenticated && (isHostelOwner
+        ? <OwnerDashboard onListingsChanged={refreshListings} onNotify={(message) => setNotice(message)} />
+        : <StudentDashboard allHostels={hostels} onNotify={(message) => setNotice(message)} />)}
 
       <main>
         <section className="hero">
