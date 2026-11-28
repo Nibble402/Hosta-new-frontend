@@ -2,7 +2,7 @@
 
 A beginner-friendly React + Vite starter for Hosta. The first screen lets students discover sample hostel listings, search by campus or area, set a maximum budget, sort from cheapest to most expensive, and save favourites in the current browser session.
 
-> **Demo data:** Every hostel, price, rating, amenity, and availability count in this first version is illustrative sample data. It is not a live listing or a confirmed offer. The cards and search experience are ready to connect once the backend API contract is agreed.
+> **Listings:** Sample cards remain for the demo. Firebase listings that pass owner review are loaded alongside them. Confirm price and availability with the property manager before acting.
 
 ## Start the app
 
@@ -30,15 +30,21 @@ To make a production-ready static build, run `npm run build`. To view that build
 - `src/data/hostels.js` holds the clearly labelled mock listings. Edit this file to experiment with names, campuses, prices, room types, and amenities. Prices use Nigerian naira and are ordered low to high by default.
 - `src/styles.css` contains the visual design and responsive layouts. The mobile rules are near the bottom of the file.
 - `src/main.jsx` starts React and loads the shared styles.
+- `src/context/AuthContext.jsx` keeps the current Firebase sign-in and profile state.
+- `src/services/auth.js` and `src/services/profile.js` create accounts, sign in, and store private user profiles.
+- `src/services/hostels.js` reads published listings and submits owner listings and property photos.
+- `firestore.rules` and `storage.rules` protect profiles, pending listings, and property photos.
+- `api/assistant.js` is the server-side Hosta AI endpoint. Its OpenAI key must never use a `VITE_` prefix.
 - `index.html` is the HTML shell Vite serves. React places the page inside its `#root` element.
 - `package.json` lists the app's libraries and the `dev`, `build`, and `preview` commands.
 
-## How this first slice is designed
+## Firebase setup
 
-The homepage leads with campus discovery and affordability. Students can search hostel names, areas, and universities, choose a campus, set a maximum price per session, choose the price order, filter common room types, and save favourites. Each listing card shows the key comparison details at a glance. The page also introduces the intended student journey without pretending that enquiries, booking, payments, identity checks, or hostel verification are already connected.
+1. Copy `.env.example` to `.env` and fill in the Firebase web app values from Firebase Project Settings.
+2. In Firebase Authentication, enable Email/Password. Create the Firestore database and enable Cloud Storage.
+3. Add the Firebase project to the Firebase CLI from the project root, then deploy the included rules and indexes with `firebase deploy --only firestore,storage`.
+4. For Vercel, add the six `VITE_FIREBASE_*` values from `.env.example` to the project Environment Variables and redeploy.
 
-When the backend team is ready, agree on the listing fields and verification states first, then replace the local array in `src/data/hostels.js` with an API request. Keep mock values visibly marked until real listings and their status are supplied by the service. Saved favourites currently live only in React state and clear when the page reloads.
+Landlord / agent accounts start with verification pending. Property submissions and their photos are saved in Firestore and Storage, and remain private until an administrator approves the owner/listing. This page does not collect identity documents, and there is no in-app admin review screen yet. Admins must be provisioned through trusted Firebase Admin SDK tooling; never grant admin status from the client app.
 
-## Current environment note
-
-The dependencies are installed in this workspace and `npm` is available. Use the commands above to start or build the app.
+The Hosta AI endpoint also needs `OPENAI_API_KEY` configured as a server-only environment variable locally and in Vercel. API usage may incur charges. Do not expose this key through a `VITE_` variable.

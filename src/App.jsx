@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ArrowDownWideNarrow, ArrowRight, ArrowUpRight, BadgeCheck, BedDouble, Check, ChevronDown, Heart, MapPin, Menu, Search, ShieldCheck, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react';
-import { campuses, hostels } from './data/hostels.js';
-import AuthSection from './AuthPage.jsx';
+import { campuses as demoCampuses, hostels as demoHostels } from './data/hostels.js';
+import AuthPage from './AuthPage.jsx';
+import LandlordVerification from './LandlordVerification.jsx';
+import AssistantPage from './AssistantPage.jsx';
+import { useAuth } from './context/AuthContext.jsx';
+import { fetchPublishedHostels } from './services/hostels.js';
 
 const money = new Intl.NumberFormat('en-NG');
 
@@ -22,7 +26,7 @@ function ListingCard({ hostel, saved, onToggleSave }) {
       <div className="listing-content">
         <div className="listing-heading">
           <div><h3>{hostel.name}</h3><p className="location"><MapPin size={14} />{hostel.area}<span className="location-dot">·</span>{hostel.distance}</p></div>
-          <div className="rating"><Star size={14} fill="currentColor" /><span>{hostel.rating}</span><span className="review-count">({hostel.reviews})</span></div>
+          <div className="rating"><Star size={14} fill="currentColor" /><span>{hostel.rating || 'New'}</span>{hostel.reviews ? <span className="review-count">({hostel.reviews})</span> : null}</div>
         </div>
         <p className="campus-line">Near <strong>{hostel.campus}</strong></p>
         <div className="amenities">{hostel.amenities.slice(0, 3).map((amenity) => <span key={amenity}>{amenity}</span>)}</div>
@@ -36,13 +40,30 @@ function ListingCard({ hostel, saved, onToggleSave }) {
 }
 
 export default function App() {
+  const { isAuthenticated, savedHostelIds, toggleSavedHostel: syncSavedHostel } = useAuth();
   const [searchText, setSearchText] = useState('');
   const [campus, setCampus] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [sortOrder, setSortOrder] = useState('low');
-  const [saved, setSaved] = useState([]);
+  const [localSaved, setLocalSaved] = useState([]);
+  const [hostels, setHostels] = useState(demoHostels);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [activePage, setActivePage] = useState('home');
+  const saved = isAuthenticated ? savedHostelIds : localSaved;
+  const campusOptions = useMemo(() => [...new Set([...demoCampuses, ...hostels.map((hostel) => hostel.campus).filter(Boolean)])], [hostels]);
+
+  useEffect(() => {
+    if (activePage !== 'home') return undefined;
+    let active = true;
+    fetchPublishedHostels().then((liveListings) => {
+      if (!active || liveListings.length === 0) return;
+      const liveIds = new Set(liveListings.map((hostel) => hostel.id));
+      setHostels([...liveListings, ...demoHostels.filter((hostel) => !liveIds.has(hostel.id))]);
+    });
+    return () => { active = false; };
+  }, [activePage]);
+
   const filteredHostels = useMemo(() => {
     const query = searchText.trim().toLowerCase();
     return hostels
@@ -50,15 +71,36 @@ export default function App() {
       .filter((hostel) => !maxPrice || hostel.price <= Number(maxPrice))
       .filter((hostel) => !query || `${hostel.name} ${hostel.area} ${hostel.campus} ${hostel.type}`.toLowerCase().includes(query))
       .sort((a, b) => sortOrder === 'low' ? a.price - b.price : b.price - a.price);
-  }, [searchText, campus, maxPrice, sortOrder]);
+  }, [hostels, searchText, campus, maxPrice, sortOrder]);
 
-  function toggleSaved(id) {
-    setSaved((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  async function toggleSaved(id) {
+    if (isAuthenticated) {
+      try {
+        await syncSavedHostel(id);
+      } catch (error) {
+        setNotice(error.message);
+        window.setTimeout(() => setNotice(''), 3000);
+      }
+      return;
+    }
+    setLocalSaved((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   }
 
   function showSaved() {
     setNotice(saved.length ? `You have ${saved.length} saved ${saved.length === 1 ? 'hostel' : 'hostels'}.` : 'Tap the heart on a hostel to save it here.');
     window.setTimeout(() => setNotice(''), 3000);
+  }
+
+  if (activePage === 'landlord') {
+    return <LandlordVerification onHome={() => setActivePage('home')} onAssistant={() => setActivePage('assistant')} />;
+  }
+
+  if (activePage === 'assistant') {
+    return <AssistantPage onHome={() => setActivePage('home')} onLandlord={() => setActivePage('landlord')} />;
+  }
+
+  if (activePage === 'login' || activePage === 'signup') {
+    return <AuthPage mode={activePage} onHome={() => setActivePage('home')} onSwitch={setActivePage} />;
   }
 
   return (
@@ -71,10 +113,11 @@ export default function App() {
             <a className="nav-active" href="#discover" onClick={() => setMobileMenuOpen(false)}>Find a hostel</a>
             <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How it works</a>
             <a href="#why-hosta" onClick={() => setMobileMenuOpen(false)}>For students</a>
-            <a href="#account" onClick={() => setMobileMenuOpen(false)}>Log in</a>
-            <a href="#account" onClick={() => setMobileMenuOpen(false)}>Sign up</a>
+            <a href="#login" onClick={(event) => { event.preventDefault(); setActivePage('login'); setMobileMenuOpen(false); }}>Log in</a>
+            <a href="#signup" onClick={(event) => { event.preventDefault(); setActivePage('signup'); setMobileMenuOpen(false); }}>Sign up</a>
+            <a href="#assistant" onClick={(event) => { event.preventDefault(); setActivePage('assistant'); setMobileMenuOpen(false); }}>AI assistant</a>
           </nav>
-          <div className="nav-actions"><button className="saved-link" onClick={showSaved}><Heart size={17} />Saved{saved.length > 0 && <span className="saved-count">{saved.length}</span>}</button><button className="nav-cta" onClick={() => setNotice('Hostel listing tools are coming soon.')}>List your hostel<ArrowUpRight size={15} /></button></div>
+          <div className="nav-actions"><button className="saved-link" onClick={showSaved}><Heart size={17} />Saved{saved.length > 0 && <span className="saved-count">{saved.length}</span>}</button><button className="nav-cta" onClick={() => setActivePage('landlord')}>List your hostel<ArrowUpRight size={15} /></button></div>
           <button className="menu-toggle" aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>{mobileMenuOpen ? <X /> : <Menu />}</button>
         </div>
       </header>
@@ -88,21 +131,19 @@ export default function App() {
         <section className="search-section" aria-label="Search for a hostel">
           <form className="search-panel" onSubmit={(event) => { event.preventDefault(); document.getElementById('discover').scrollIntoView({ behavior: 'smooth' }); }}>
             <label className="search-field search-destination"><span className="field-icon"><Search size={18} /></span><span className="field-copy"><span className="field-label">Where are you studying?</span><input aria-label="Search by hostel, area or campus" placeholder="Campus, city or hostel name" value={searchText} onChange={(event) => setSearchText(event.target.value)} /></span></label>
-            <label className="search-field campus-field"><span className="field-icon"><MapPin size={18} /></span><span className="field-copy"><span className="field-label">Your campus</span><span className="select-wrap"><select aria-label="Choose your campus" value={campus} onChange={(event) => setCampus(event.target.value)}><option value="">All campuses</option>{campuses.map((name) => <option key={name} value={name}>{name}</option>)}</select><ChevronDown size={15} /></span></span></label>
+            <label className="search-field campus-field"><span className="field-icon"><MapPin size={18} /></span><span className="field-copy"><span className="field-label">Your campus</span><span className="select-wrap"><select aria-label="Choose your campus" value={campus} onChange={(event) => setCampus(event.target.value)}><option value="">All campuses</option>{campusOptions.map((name) => <option key={name} value={name}>{name}</option>)}</select><ChevronDown size={15} /></span></span></label>
             <label className="search-field budget-field"><span className="field-icon naira-icon">₦</span><span className="field-copy"><span className="field-label">Budget per session</span><span className="select-wrap"><select aria-label="Maximum budget per session" value={maxPrice} onChange={(event) => setMaxPrice(event.target.value)}><option value="">Any budget</option><option value="200000">Up to ₦200,000</option><option value="300000">Up to ₦300,000</option><option value="450000">Up to ₦450,000</option></select><ChevronDown size={15} /></span></span></label>
             <button className="search-submit" type="submit"><Search size={17} /><span>Find my place</span></button>
           </form>
-          <div className="trust-note"><BadgeCheck size={14} />Real student needs. Thoughtfully selected places. <span>·</span> <strong>Demo listings for now</strong></div>
+          <div className="trust-note"><BadgeCheck size={14} />Real student needs. Thoughtfully selected places. <span>·</span> <strong>New owner submissions are reviewed before publishing</strong></div>
         </section>
-
-        <AuthSection />
 
         <section className="discovery" id="discover">
           <div className="section-heading"><div><div className="eyebrow muted-eyebrow">A GOOD PLACE TO START</div><h2>Rooms near your campus<span className="heading-period">.</span></h2><p>Explore student-friendly places, from the easiest-on-your-pocket to a little more space.</p></div><div className="sort-control"><ArrowDownWideNarrow size={16} /><label htmlFor="sort-order">Sort by</label><select id="sort-order" value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}><option value="low">Price: low to high</option><option value="high">Price: high to low</option></select><ChevronDown size={14} /></div></div>
           <div className="filter-chips"><button className={!campus ? 'chip active-chip' : 'chip'} onClick={() => setCampus('')}><SlidersHorizontal size={14} />All stays</button><button className="chip" onClick={() => setSearchText('shared room')}>Shared rooms</button><button className="chip" onClick={() => setSearchText('private room')}>Private rooms</button><button className="chip" onClick={() => setSearchText('self-contained')}>Self-contained</button><span className="result-count">{filteredHostels.length} places to explore</span></div>
           <div className="listing-grid">{filteredHostels.map((hostel) => <ListingCard key={hostel.id} hostel={hostel} saved={saved.includes(hostel.id)} onToggleSave={toggleSaved} />)}</div>
           {filteredHostels.length === 0 && <div className="empty-state"><div className="empty-icon"><Search size={23} /></div><h3>No places found just yet</h3><p>Try a different campus or a wider budget to see more stays.</p><button className="clear-filters" onClick={() => { setSearchText(''); setCampus(''); setMaxPrice(''); }}>Clear filters <ArrowRight size={15} /></button></div>}
-          {filteredHostels.length > 0 && <div className="browse-more"><span>Showing <strong>{filteredHostels.length}</strong> handpicked demo stays</span><span className="browse-rule" /><button onClick={() => setNotice('You’re all caught up — more campus stays are on the way!')}>You’ve seen them all <Check size={16} /></button></div>}
+          {filteredHostels.length > 0 && <div className="browse-more"><span>Showing <strong>{filteredHostels.length}</strong> places to explore</span><span className="browse-rule" /><button onClick={() => setNotice('You’re all caught up — more campus stays are on the way!')}>You’ve seen them all <Check size={16} /></button></div>}
         </section>
 
         <section className="why-section" id="why-hosta"><div className="why-copy"><div className="eyebrow"><span className="eyebrow-dot" /> A LITTLE MORE PEACE OF MIND</div><h2>Finding a room<br />should feel <span>simple.</span></h2><p>Hosta is being built around what students actually need: a fair price, a place close to class, and clear details before you decide.</p><a href="#discover">Explore student stays <ArrowRight size={16} /></a></div><div className="why-cards"><article className="why-card"><span className="why-icon green-icon"><ShieldCheck size={20} /></span><h3>Know what you’re getting</h3><p>Clear listing details make it easier to compare a place with your needs.</p></article><article className="why-card"><span className="why-icon yellow-icon"><Sparkles size={20} /></span><h3>Find your price range</h3><p>Compare options from low to high and keep your budget in view.</p></article><article className="why-card"><span className="why-icon lilac-icon"><MapPin size={20} /></span><h3>Stay close to campus</h3><p>Browse places by university and get a feel for the surrounding area.</p></article><article className="why-card"><span className="why-icon peach-icon"><Heart size={20} /></span><h3>Save your favourites</h3><p>Keep the places you like close while you think through your options.</p></article></div></section>
@@ -112,7 +153,7 @@ export default function App() {
         <section className="bottom-cta"><div className="cta-flower">✳</div><div><span className="eyebrow">YOUR NEXT CHAPTER IS CLOSER</span><h2>A better start begins with a place.</h2><p>Take a look around and find somewhere that feels like yours.</p></div><a href="#discover">Explore hostels <ArrowRight size={16} /></a></section>
       </main>
 
-      <footer className="site-footer"><div className="footer-top"><div><Logo /><p>Room to find your rhythm.</p></div><div className="footer-links"><a href="#discover">Find a hostel</a><a href="#how-it-works">How it works</a><a href="#why-hosta">For students</a></div><button className="back-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Back to top <ArrowUpRight size={14} /></button></div><div className="footer-bottom"><span>© 2026 Hosta. Made for the student journey.</span><span className="demo-footer">Demo experience · Listings and prices are sample data</span></div></footer>
+      <footer className="site-footer"><div className="footer-top"><div><Logo /><p>Room to find your rhythm.</p></div><div className="footer-links"><a href="#discover">Find a hostel</a><a href="#how-it-works">How it works</a><a href="#why-hosta">For students</a></div><button className="back-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>Back to top <ArrowUpRight size={14} /></button></div><div className="footer-bottom"><span>© 2026 Hosta. Made for the student journey.</span><span className="demo-footer">Sample listings may appear while Hosta launches.</span></div></footer>
       {notice && <div className="toast" role="status"><Check size={17} />{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={15} /></button></div>}
     </div>
   );

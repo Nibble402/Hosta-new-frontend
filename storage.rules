@@ -1,0 +1,40 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null && request.auth.token.admin == true;
+    }
+
+    function listingExists(listingId) {
+      return firestore.exists(/databases/(default)/documents/hostels/$(listingId));
+    }
+
+    function listing(listingId) {
+      return firestore.get(/databases/(default)/documents/hostels/$(listingId)).data;
+    }
+
+    function ownerAccount() {
+      return request.auth != null
+        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid))
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'hostel_owner';
+    }
+
+    match /hostelPhotos/{ownerId}/{listingId}/{fileName} {
+      allow read: if isAdmin()
+        || (request.auth != null && request.auth.uid == ownerId && listingExists(listingId)
+          && listing(listingId).ownerId == ownerId)
+        || (listingExists(listingId) && listing(listingId).status == 'published');
+
+      allow create: if request.auth != null
+        && request.auth.uid == ownerId
+        && ownerAccount()
+        && listingExists(listingId)
+        && listing(listingId).ownerId == ownerId
+        && request.resource.size <= 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
+
+      allow update, delete: if false;
+    }
+  }
+}
