@@ -8,6 +8,12 @@ import { useAuth } from './context/AuthContext.jsx';
 import { fetchPublishedHostels } from './services/hostels.js';
 
 const money = new Intl.NumberFormat('en-NG');
+const AUTH_PAGES = ['login', 'signup', 'landlord', 'assistant'];
+
+function pageFromHash() {
+  const page = window.location.hash.slice(1);
+  return AUTH_PAGES.includes(page) ? page : 'home';
+}
 
 function Logo() {
   return <a className="brand" href="#home" aria-label="Hosta home"><span className="brand-mark">H</span><span>Hosta<span className="brand-period">.</span></span></a>;
@@ -49,9 +55,19 @@ export default function App() {
   const [hostels, setHostels] = useState(demoHostels);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notice, setNotice] = useState('');
-  const [activePage, setActivePage] = useState('home');
+  const [activePage, setActivePage] = useState(pageFromHash);
   const saved = isAuthenticated ? savedHostelIds : localSaved;
   const campusOptions = useMemo(() => [...new Set([...demoCampuses, ...hostels.map((hostel) => hostel.campus).filter(Boolean)])], [hostels]);
+
+  useEffect(() => {
+    const syncPageFromHash = () => setActivePage(pageFromHash());
+    window.addEventListener('popstate', syncPageFromHash);
+    window.addEventListener('hashchange', syncPageFromHash);
+    return () => {
+      window.removeEventListener('popstate', syncPageFromHash);
+      window.removeEventListener('hashchange', syncPageFromHash);
+    };
+  }, []);
 
   useEffect(() => {
     if (activePage !== 'home') return undefined;
@@ -91,16 +107,25 @@ export default function App() {
     window.setTimeout(() => setNotice(''), 3000);
   }
 
+  function navigateTo(page) {
+    const hash = page === 'home' ? '#home' : `#${page}`;
+    if (window.location.hash !== hash) {
+      window.history.pushState({}, '', hash);
+    }
+    setActivePage(page);
+    setMobileMenuOpen(false);
+  }
+
   if (activePage === 'landlord') {
-    return <LandlordVerification onHome={() => setActivePage('home')} onAssistant={() => setActivePage('assistant')} />;
+    return <LandlordVerification onHome={() => navigateTo('home')} onAssistant={() => navigateTo('assistant')} />;
   }
 
   if (activePage === 'assistant') {
-    return <AssistantPage onHome={() => setActivePage('home')} onLandlord={() => setActivePage('landlord')} />;
+    return <AssistantPage onHome={() => navigateTo('home')} onLandlord={() => navigateTo('landlord')} />;
   }
 
   if (activePage === 'login' || activePage === 'signup') {
-    return <AuthPage mode={activePage} onHome={() => setActivePage('home')} onSwitch={setActivePage} />;
+    return <AuthPage mode={activePage} onHome={() => navigateTo('home')} onSwitch={navigateTo} />;
   }
 
   return (
@@ -113,11 +138,11 @@ export default function App() {
             <a className="nav-active" href="#discover" onClick={() => setMobileMenuOpen(false)}>Find a hostel</a>
             <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)}>How it works</a>
             <a href="#why-hosta" onClick={() => setMobileMenuOpen(false)}>For students</a>
-            <a href="#login" onClick={(event) => { event.preventDefault(); setActivePage('login'); setMobileMenuOpen(false); }}>Log in</a>
-            <a href="#signup" onClick={(event) => { event.preventDefault(); setActivePage('signup'); setMobileMenuOpen(false); }}>Sign up</a>
-            <a href="#assistant" onClick={(event) => { event.preventDefault(); setActivePage('assistant'); setMobileMenuOpen(false); }}>AI assistant</a>
+            <a href="#login" onClick={(event) => { event.preventDefault(); navigateTo('login'); }}>Log in</a>
+            <a href="#signup" onClick={(event) => { event.preventDefault(); navigateTo('signup'); }}>Sign up</a>
+            <a href="#assistant" onClick={(event) => { event.preventDefault(); navigateTo('assistant'); }}>AI assistant</a>
           </nav>
-          <div className="nav-actions"><button className="saved-link" onClick={showSaved}><Heart size={17} />Saved{saved.length > 0 && <span className="saved-count">{saved.length}</span>}</button><button className="nav-cta" onClick={() => setActivePage('landlord')}>List your hostel<ArrowUpRight size={15} /></button></div>
+          <div className="nav-actions"><button className="saved-link" onClick={showSaved}><Heart size={17} />Saved{saved.length > 0 && <span className="saved-count">{saved.length}</span>}</button><button className="nav-cta" onClick={() => navigateTo('landlord')}>List your hostel<ArrowUpRight size={15} /></button></div>
           <button className="menu-toggle" aria-label={mobileMenuOpen ? 'Close navigation' : 'Open navigation'} onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>{mobileMenuOpen ? <X /> : <Menu />}</button>
         </div>
       </header>

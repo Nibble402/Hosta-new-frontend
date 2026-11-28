@@ -47,4 +47,4 @@ To make a production-ready static build, run `npm run build`. To view that build
 
 Landlord / agent accounts start with verification pending. Property submissions and their photos are saved in Firestore and Storage, and remain private until an administrator approves the owner/listing. This page does not collect identity documents, and there is no in-app admin review screen yet. Admins must be provisioned through trusted Firebase Admin SDK tooling; never grant admin status from the client app.
 
-The Hosta AI endpoint also needs `OPENAI_API_KEY` configured as a server-only environment variable locally and in Vercel. API usage may incur charges. Do not expose this key through a `VITE_` variable.
+The Hosta AI endpoint also needs `OPENAI_API_KEY` configured as a server-only environment variable locally and in Vercel for open-ended AI replies. Without a key, the chat returns safe quick answers based on the sample listings. API usage may incur charges. Do not expose this key through a `VITE_` variable.

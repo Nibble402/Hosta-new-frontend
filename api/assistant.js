@@ -18,7 +18,7 @@ async function readJsonBody(request) {
   let raw = '';
   for await (const chunk of request) {
     raw += chunk.toString();
-    if (raw.length > 24_000) throw new Error('Request is too large.');
+    if (raw.length > 32_000) throw new Error('Request is too large.');
   }
   return JSON.parse(raw || '{}');
 }
@@ -33,15 +33,43 @@ function extractText(responseData) {
     .trim();
 }
 
+function buildQuickReply(role, text) {
+  const prompt = text.toLowerCase();
+  const quickMode = 'Quick answer mode (the AI service is not configured yet): ';
+  const budgetMatch = prompt.match(/(?:under|below|less than|up to|budget(?:\s+of)?|maximum(?:\s+of)?)\D{0,16}([\d,]+)\s*(k|thousand)?/i);
+
+  if (budgetMatch) {
+    const budget = Number(budgetMatch[1].replace(/,/g, '')) * (budgetMatch[2] ? 1000 : 1);
+    if (Number.isFinite(budget) && budget > 0) {
+      const matches = hostels
+        .filter((hostel) => hostel.price <= budget)
+        .sort((a, b) => a.price - b.price);
+      const listings = matches.length
+        ? matches.map((hostel) => `${hostel.name} near ${hostel.campus} — ₦${new Intl.NumberFormat('en-NG').format(hostel.price)} ${hostel.period}`).join('; ')
+        : 'No sample listings match that budget.';
+      return `${quickMode}${listings} These are demo listings only; confirm current price and availability with the property manager. Configure OPENAI_API_KEY for open-ended AI replies.`;
+    }
+  }
+
+  if (/\b(pay\w*|deposit|viewing|visit|safe|safety|scam)\b/.test(prompt)) {
+    return `${quickMode}Before paying, visit the property, confirm the full price and rental terms directly with its manager, and get a receipt. Don’t pay until you’re comfortable with the arrangement. Hosta’s listings are sample data and aren’t independently verified. Configure OPENAI_API_KEY for open-ended AI replies.`;
+  }
+
+  if (role !== 'student' || /\b(listing|photos?|pictures?|property)\b/.test(prompt)) {
+    return `${quickMode}Prepare a clear listing with the exact location, nearby campus, room type, full price and payment period, available spaces, amenities, and accurate photos. Don’t claim a property or owner is verified unless Hosta has confirmed it. Configure OPENAI_API_KEY for open-ended AI replies.`;
+  }
+
+  if (/\b(shared|private|self-contained|compare|room type)\b/.test(prompt)) {
+    return `${quickMode}Compare the room type, total cost, amenities, distance to campus, and rental terms. Hosta’s sample listings include shared rooms, private rooms, and self-contained options; availability and prices need confirmation. Configure OPENAI_API_KEY for open-ended AI replies.`;
+  }
+
+  return `${quickMode}I can help you compare room types, check sample listings by budget, prepare questions for a viewing, or organize property details. Configure OPENAI_API_KEY for open-ended AI replies.`;
+}
+
 export default async function assistantHandler(request, response) {
   if (request.method !== 'POST') {
     response.setHeader('Allow', 'POST');
     return sendJson(response, 405, { error: 'Use POST to ask Hosta AI a question.' });
-  }
-
-  const apiKey = process.env.OPENAI_API_KEY;
-  if (!apiKey) {
-    return sendJson(response, 503, { error: 'Hosta AI is not configured yet. Add OPENAI_API_KEY to the server environment.' });
   }
 
   let body;
@@ -66,6 +94,13 @@ export default async function assistantHandler(request, response) {
 
   if (!messages.length || messages[messages.length - 1].role !== 'user') {
     return sendJson(response, 400, { error: 'Type a question before sending.' });
+  }
+
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) {
+    return sendJson(response, 200, {
+      reply: buildQuickReply(role, messages[messages.length - 1].content),
+    });
   }
 
   const hostelFacts = hostels.map((hostel) => ({
@@ -98,7 +133,7 @@ Sample hostel records: ${JSON.stringify(hostelFacts)}`;
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || 'gpt-6-luna',
+        model: process.env.OPENAI_MODEL || 'gpt-4.1-mini',
         instructions,
         input: messages,
         max_output_tokens: 450,
@@ -109,6 +144,12 @@ Sample hostel records: ${JSON.stringify(hostelFacts)}`;
 
     if (!apiResponse.ok) {
       console.error('Hosta AI provider request failed with status', apiResponse.status);
+      if (apiResponse.status === 401 || apiResponse.status === 403) {
+        return sendJson(response, 502, { error: 'OpenAI rejected the server API key. Check OPENAI_API_KEY.' });
+      }
+      if (apiResponse.status === 404) {
+        return sendJson(response, 502, { error: 'OpenAI could not find the configured model. Check OPENAI_MODEL.' });
+      }
       return sendJson(response, 502, { error: 'Hosta AI could not answer just now. Please try again shortly.' });
     }
 

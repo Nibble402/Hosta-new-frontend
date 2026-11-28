@@ -148,7 +148,7 @@ export default function AssistantPage({ onHome, onLandlord }) {
         </form>
 
         <p className="assistant-disclaimer">
-          Hosta AI sends your message to OpenAI, and API usage may incur charges. Don’t share passwords, payment details, or identity documents.
+          When configured, Hosta AI sends your message to OpenAI and API usage may incur charges. Don’t share passwords, payment details, or identity documents.
           Listings are sample data; confirm availability and terms with the property manager. Hosta cannot book or verify a property yet.
         </p>
         <button className="assistant-inline-link" type="button" onClick={onLandlord}>
