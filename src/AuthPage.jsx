@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   BadgeCheck,
   Check,
@@ -11,6 +12,7 @@ import {
 import { useAuth } from './context/AuthContext.jsx';
 import { campuses } from './data/hostels.js';
 import { ROLES } from './utils/rbac.js';
+import './auth-page.css';
 
 function AuthForm({ mode }) {
   const isSignup = mode === 'signup';
@@ -223,7 +225,7 @@ function AuthForm({ mode }) {
   );
 }
 
-export default function AuthSection() {
+export default function AuthSection({ mode, onHome, onSwitch }) {
   const {
     isAuthenticated,
     loading,
@@ -246,21 +248,17 @@ export default function AuthSection() {
   }
 
   return (
-    <section className="auth-section" id="account" aria-labelledby="auth-section-title">
-      <div className="auth-section-heading">
-        <div>
+    <main className="auth-page">
+      <header className="auth-header">
+        <a className="brand" href="#home" aria-label="Hosta home" onClick={(event) => { event.preventDefault(); onHome(); }}><span className="brand-mark">H</span><span>Hosta<span className="brand-period">.</span></span></a>
+        <button type="button" className="auth-back" onClick={onHome}><ArrowLeft size={16} /> Back to Hosta</button>
+      </header>
+      <section className="auth-page-content" aria-labelledby="auth-section-title">
+        <div className="auth-page-heading">
           <div className="eyebrow muted-eyebrow">YOUR HOSTA ACCOUNT</div>
-          <h2 id="auth-section-title">
-            {isAuthenticated ? 'You are signed in' : 'Start or continue your search'}
-            <span className="heading-period">.</span>
-          </h2>
+          <h1 id="auth-section-title">{isAuthenticated ? 'You are signed in.' : mode === 'signup' ? 'Find your place with Hosta.' : 'Welcome back.'}</h1>
+          <p>{isAuthenticated ? 'Access your role-specific dashboard below or log out at any time.' : mode === 'signup' ? 'Create an account to save your favourite student stays.' : 'Log in to continue your hostel search and see your saved places.'}</p>
         </div>
-        <p>
-          {isAuthenticated
-            ? 'Access your role-specific dashboard below or log out at any time.'
-            : 'Sign up as a student or hostel owner, or log in to pick up where you left off.'}
-        </p>
-      </div>
 
       {loading ? (
         <div className="auth-card auth-signed-in">
@@ -305,15 +303,12 @@ export default function AuthSection() {
         </article>
       ) : (
         <>
-          <div className="auth-panels">
-            <AuthForm mode="login" />
-            <AuthForm mode="signup" />
-          </div>
-          <p className="auth-demo-note">
-            New hostel owner accounts start as ordinary registered owners until verified.
-          </p>
+          <div className="auth-panels"><AuthForm mode={mode} /></div>
+          <p className="auth-demo-note">New hostel owner accounts start as ordinary registered owners until verified.</p>
         </>
       )}
-    </section>
+      {!isAuthenticated && <p className="auth-switch">{mode === 'signup' ? 'Already have an account?' : 'New to Hosta?'} <button type="button" onClick={() => onSwitch(mode === 'signup' ? 'login' : 'signup')}>{mode === 'signup' ? 'Log in' : 'Create an account'}</button></p>}
+      </section>
+    </main>
   );
 }

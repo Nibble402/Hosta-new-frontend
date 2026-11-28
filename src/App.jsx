@@ -119,6 +119,7 @@ export default function App() {
   const [localSaved, setLocalSaved] = useState([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notice, setNotice] = useState('');
+  const [authMode, setAuthMode] = useState(null);
 
   function flashNotice(msg) {
     setNotice(msg);
@@ -194,8 +195,7 @@ export default function App() {
       flashNotice('Listing tools are available to Hostel Owner accounts.');
       return;
     }
-    document.getElementById('account')?.scrollIntoView({ behavior: 'smooth' });
-    flashNotice('Sign up or log in with a Hostel owner account to list your hostel.');
+    setAuthMode('signup');
   }
 
   async function handleHeaderLogout() {
@@ -205,6 +205,10 @@ export default function App() {
     } catch (error) {
       flashNotice(error.message);
     }
+  }
+
+  if (authMode) {
+    return <AuthSection mode={authMode} onHome={() => setAuthMode(null)} onSwitch={setAuthMode} />;
   }
 
   return (
@@ -251,10 +255,10 @@ export default function App() {
               </>
             ) : (
               <>
-                <a href="#account" onClick={() => setMobileMenuOpen(false)}>
+                <a href="#login" onClick={(event) => { event.preventDefault(); setAuthMode('login'); setMobileMenuOpen(false); }}>
                   Log in
                 </a>
-                <a href="#account" onClick={() => setMobileMenuOpen(false)}>
+                <a href="#signup" onClick={(event) => { event.preventDefault(); setAuthMode('signup'); setMobileMenuOpen(false); }}>
                   Sign up
                 </a>
               </>
@@ -414,8 +418,6 @@ export default function App() {
             </strong>
           </div>
         </section>
-
-        <AuthSection />
 
         {isAuthenticated && isStudent && (
           <RoleGuard allowedRoles={[ROLES.STUDENT]}>
