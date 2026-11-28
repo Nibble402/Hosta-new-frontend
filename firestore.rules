@@ -1,0 +1,259 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---- Helper functions ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Admin status is trusted ONLY from server-minted Firebase Auth custom claims,
+    // never from any client-supplied document field.
+    function isAdmin() {
+      return isSignedIn() && request.auth.token.admin == true;
+    }
+
+    function isSelf(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function userData(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data;
+    }
+
+    // Read authoritative role & verification state from Firestore /users/{uid}.
+    function isStoredHostelOwner() {
+      return isSignedIn()
+        && userExists(request.auth.uid)
+        && userData(request.auth.uid).role == 'hostel_owner';
+    }
+
+    function isStoredVerifiedHostelOwner() {
+      return isStoredHostelOwner()
+        && userData(request.auth.uid).isVerifiedOwner == true
+        && userData(request.auth.uid).verificationStatus == 'verified';
+    }
+
+    function isValidNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    // ---- Private User Profiles (/users/{userId}) ----
+    // Users can only read their own profile (or an admin). Other users are denied.
+    match /users/{userId} {
+      allow get: if isSelf(userId) || isAdmin();
+      allow list: if isAdmin();
+
+      // Registration only allows 'student' or 'hostel_owner' (never 'admin').
+      // Every newly registered hostel_owner starts unverified (isVerifiedOwner == false,
+      // verificationStatus == 'pending') so only admins can promote to verified.
+      allow create: if isSelf(userId)
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'fullName',
+          'email',
+          'role',
+          'isVerifiedOwner',
+          'verificationStatus',
+          'campus',
+          'phone',
+          'businessName',
+          'savedHostelIds',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.uid == userId
+        && isValidNonEmptyString(request.resource.data.fullName, 2, 80)
+        && isValidNonEmptyString(request.resource.data.email, 5, 160)
+        && (
+          !('email' in request.auth.token)
+          || request.resource.data.email == request.auth.token.email
+        )
+        && request.resource.data.role in ['student', 'hostel_owner']
+        && request.resource.data.isVerifiedOwner == false
+        && (
+          (request.resource.data.role == 'student'
+            && request.resource.data.verificationStatus == 'not_applicable')
+          ||
+          (request.resource.data.role == 'hostel_owner'
+            && request.resource.data.verificationStatus == 'pending')
+        )
+        && isValidOptionalString(request.resource.data.campus, 120)
+        && isValidOptionalString(request.resource.data.phone, 25)
+        && isValidOptionalString(request.resource.data.businessName, 120)
+        && request.resource.data.savedHostelIds is list
+        && request.resource.data.savedHostelIds.size() == 0
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      // Users can update only safe profile fields; role, verification flags, uid, and email are immutable.
+      allow update: if isAdmin() || (
+        isSelf(userId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'fullName',
+          'campus',
+          'phone',
+          'businessName',
+          'savedHostelIds',
+          'updatedAt'
+        ])
+        && isValidNonEmptyString(request.resource.data.fullName, 2, 80)
+        && isValidOptionalString(request.resource.data.campus, 120)
+        && isValidOptionalString(request.resource.data.phone, 25)
+        && isValidOptionalString(request.resource.data.businessName, 120)
+        && request.resource.data.savedHostelIds is list
+        && request.resource.data.savedHostelIds.size() <= 100
+        && request.resource.data.updatedAt == request.time
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // ---- Hostel Listings (/hostels/{hostelId}) ----
+    match /hostels/{hostelId} {
+      // Published hostels are publicly browsable; pending/draft listings are visible only to their owner or admin.
+      allow read: if resource.data.status == 'published'
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
+        || isAdmin();
+
+      // Ordinary registered owners can create 'pending_verification' listings with verified == false.
+      // Only verified hostel owners (verified in server-stored /users/{uid}) can create 'published' & verified listings.
+      allow create: if isStoredHostelOwner()
+        && request.resource.data.keys().hasOnly([
+          'ownerId',
+          'ownerName',
+          'ownerVerified',
+          'verified',
+          'status',
+          'name',
+          'area',
+          'campus',
+          'distance',
+          'price',
+          'period',
+          'rooms',
+          'available',
+          'type',
+          'amenities',
+          'image',
+          'imageAlt',
+          'tint',
+          'contactPhone',
+          'createdAt',
+          'updatedAt'
+        ])
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidNonEmptyString(request.resource.data.ownerName, 2, 120)
+        && isValidNonEmptyString(request.resource.data.name, 2, 100)
+        && isValidNonEmptyString(request.resource.data.area, 2, 120)
+        && isValidNonEmptyString(request.resource.data.campus, 2, 120)
+        && isValidNonEmptyString(request.resource.data.distance, 2, 60)
+        && request.resource.data.price is number
+        && request.resource.data.price > 0
+        && request.resource.data.price <= 50000000
+        && request.resource.data.period in ['per session', 'per semester', 'per month', 'per year']
+        && request.resource.data.rooms is int
+        && request.resource.data.rooms >= 1
+        && request.resource.data.rooms <= 1000
+        && request.resource.data.available is int
+        && request.resource.data.available >= 0
+        && request.resource.data.available <= request.resource.data.rooms
+        && request.resource.data.type in ['Shared room', 'Private room', 'Self-contained']
+        && request.resource.data.amenities is list
+        && request.resource.data.amenities.size() >= 1
+        && request.resource.data.amenities.size() <= 12
+        && isValidOptionalString(request.resource.data.image, 500)
+        && isValidOptionalString(request.resource.data.imageAlt, 200)
+        && request.resource.data.tint in ['sage', 'peach', 'lilac', 'blue', 'yellow', 'rose']
+        && isValidOptionalString(request.resource.data.contactPhone, 25)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && (
+          (isStoredVerifiedHostelOwner()
+            && request.resource.data.ownerVerified == true
+            && request.resource.data.verified == true
+            && request.resource.data.status in ['published', 'draft'])
+          ||
+          (!isStoredVerifiedHostelOwner()
+            && request.resource.data.ownerVerified == false
+            && request.resource.data.verified == false
+            && request.resource.data.status == 'pending_verification')
+        );
+
+      allow update: if isAdmin() || (
+        isStoredHostelOwner()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name',
+          'area',
+          'campus',
+          'distance',
+          'price',
+          'period',
+          'rooms',
+          'available',
+          'type',
+          'amenities',
+          'image',
+          'imageAlt',
+          'tint',
+          'contactPhone',
+          'status',
+          'ownerVerified',
+          'verified',
+          'updatedAt'
+        ])
+        && isValidNonEmptyString(request.resource.data.name, 2, 100)
+        && isValidNonEmptyString(request.resource.data.area, 2, 120)
+        && isValidNonEmptyString(request.resource.data.campus, 2, 120)
+        && isValidNonEmptyString(request.resource.data.distance, 2, 60)
+        && request.resource.data.price is number
+        && request.resource.data.price > 0
+        && request.resource.data.price <= 50000000
+        && request.resource.data.period in ['per session', 'per semester', 'per month', 'per year']
+        && request.resource.data.rooms is int
+        && request.resource.data.rooms >= 1
+        && request.resource.data.rooms <= 1000
+        && request.resource.data.available is int
+        && request.resource.data.available >= 0
+        && request.resource.data.available <= request.resource.data.rooms
+        && request.resource.data.type in ['Shared room', 'Private room', 'Self-contained']
+        && request.resource.data.amenities is list
+        && request.resource.data.amenities.size() >= 1
+        && request.resource.data.amenities.size() <= 12
+        && isValidOptionalString(request.resource.data.image, 500)
+        && isValidOptionalString(request.resource.data.imageAlt, 200)
+        && request.resource.data.tint in ['sage', 'peach', 'lilac', 'blue', 'yellow', 'rose']
+        && isValidOptionalString(request.resource.data.contactPhone, 25)
+        && request.resource.data.updatedAt == request.time
+        && (
+          (isStoredVerifiedHostelOwner()
+            && request.resource.data.ownerVerified == true
+            && request.resource.data.verified == true
+            && request.resource.data.status in ['published', 'draft'])
+          ||
+          (!isStoredVerifiedHostelOwner()
+            && request.resource.data.ownerVerified == false
+            && request.resource.data.verified == false
+            && request.resource.data.status == 'pending_verification')
+        )
+      );
+
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+    }
+
+    // Default deny for everything else.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
